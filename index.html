@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MQTT 圈圈叉叉 - Step 2 登入與角色註冊</title>
+  <!-- 引入 MQTT.js，讓網頁可以直接連上 MQTT Broker -->
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #f4f6f9;
+      color: #222;
+      display: flex;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: #fff;
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; text-align: center; }
+    .subtitle { text-align: center; color: #666; font-size: 13px; margin-bottom: 20px; }
+    label { display: block; font-weight: bold; margin: 12px 0 6px; font-size: 14px; }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 15px;
+    }
+    .role-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .role-option {
+      border: 2px solid #ddd;
+      border-radius: 10px;
+      padding: 12px 10px;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      transition: 0.15s;
+    }
+    .role-option:hover { border-color: #4a90e2; }
+    .role-option.selected {
+      border-color: #2563eb;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-weight: bold;
+    }
+    .role-desc { font-size: 12px; color: #666; font-weight: normal; margin-top: 4px; }
+    button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #64748b; margin-top: 10px; }
+    button.secondary:hover { background: #475569; }
+    button.danger { background: #dc2626; margin-top: 10px; }
+    button.danger:hover { background: #b91c1c; }
+
+    .hidden { display: none; }
+    .status-box {
+      padding: 12px;
+      border-radius: 10px;
+      margin: 12px 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .status-info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .status-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
+    .players-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .player-slot {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+    .symbol { font-size: 24px; font-weight: bold; }
+    .symbol-o { color: #2563eb; }
+    .symbol-x { color: #dc2626; }
+    .log-box {
+      margin-top: 14px;
+      background: #111827;
+      color: #e5e7eb;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12px;
+      height: 160px;
+      overflow-y: auto;
+      font-family: Consolas, monospace;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>圈圈叉叉（MQTT 版）</h1>
+    <div class="subtitle">Step 2：登入、連線與角色註冊測試</div>
+
+    <!-- 畫面一：登入畫面 -->
+    <div id="login-screen">
+      <label for="room-input">房間代碼（跟對手輸入一樣的即可）</label>
+      <input type="text" id="room-input" value="ttt-room-01" />
+
+      <label for="name-input">你的名稱</label>
+      <input type="text" id="name-input" placeholder="例如：玩家甲" />
+
+      <label>選擇身分</label>
+      <div class="role-grid">
+        <div class="role-option selected" data-role="arbiter">
+          仲裁者
+          <div class="role-desc">管規則與同步（先開）</div>
+        </div>
+        <div class="role-option" data-role="O">
+          玩家 O
+          <div class="role-desc">選擇圈圈</div>
+        </div>
+        <div class="role-option" data-role="X">
+          玩家 X
+          <div class="role-desc">選擇叉叉</div>
+        </div>
+        <div class="role-option" data-role="spectator">
+          觀戰者
+          <div class="role-desc">純觀看，不操作</div>
+        </div>
+      </div>
+
+      <button id="connect-btn">連線並進入房間</button>
+    </div>
+
+    <!-- 畫面二：房間畫面 -->
+    <div id="room-screen" class="hidden">
+      <div id="identity-title" style="font-weight:bold; font-size:16px;"></div>
+      <div id="status-box" class="status-box status-info">正在連線至 MQTT Broker...</div>
+
+      <div class="players-box">
+        <div class="player-slot">
+          <div class="symbol symbol-o">O</div>
+          <div id="slot-o">等待加入...</div>
+        </div>
+        <div class="player-slot">
+          <div class="symbol symbol-x">X</div>
+          <div id="slot-x">等待加入...</div>
+        </div>
+      </div>
+
+      <!-- 仲裁者專用按鈕 -->
+      <button id="reset-room-btn" class="danger hidden">清空房間角色（重新測試）</button>
+      <button id="leave-btn" class="secondary">返回登入畫面</button>
+
+      <div class="log-box" id="log-box"></div>
+    </div>
+  </div>
+
+  <script>
+    const BROKER_URL = "wss://broker.emqx.io:8084/mqtt";
+    let client = null;
+    let selectedRole = "arbiter";
+    let currentRoom = "";
+    let currentName = "";
+    let myClientId = "ttt_" + Math.random().toString(16).slice(2, 10);
+
+    // 仲裁者內部維護的房間狀態
+    let arbiterState = {
+      players: { O: null, X: null }
+    };
+
+    const loginScreen = document.getElementById("login-screen");
+    const roomScreen = document.getElementById("room-screen");
+    const roomInput = document.getElementById("room-input");
+    const nameInput = document.getElementById("name-input");
+    const connectBtn = document.getElementById("connect-btn");
+    const leaveBtn = document.getElementById("leave-btn");
+    const resetRoomBtn = document.getElementById("reset-room-btn");
+    const identityTitle = document.getElementById("identity-title");
+    const statusBox = document.getElementById("status-box");
+    const slotO = document.getElementById("slot-o");
+    const slotX = document.getElementById("slot-x");
+    const logBox = document.getElementById("log-box");
+
+    // 身分選擇切換
+    document.querySelectorAll(".role-option").forEach((el) => {
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".role-option").forEach((item) => item.classList.remove("selected"));
+        el.classList.add("selected");
+        selectedRole = el.dataset.role;
+      });
+    });
+
+    function addLog(msg) {
+      const time = new Date().toLocaleTimeString();
+      const line = document.createElement("div");
+      line.textContent = `[${time}] ${msg}`;
+      logBox.appendChild(line);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function setStatus(text, type = "info") {
+      statusBox.textContent = text;
+      statusBox.className = "status-box status-" + type;
+    }
+
+    function updatePlayersUI(players) {
+      slotO.textContent = players.O ? players.O.name : "等待加入...";
+      slotX.textContent = players.X ? players.X.name : "等待加入...";
+    }
+
+    function getTopics(room) {
+      const prefix = `stust_ttt/${room}`;
+      return {
+        state: `${prefix}/state`,
+        join: `${prefix}/join`,
+        noticePrefix: `${prefix}/notice/`
+      };
+    }
+
+    // 仲裁者發布最新房間狀態（開啟 retain 讓後來加入的人也能馬上收到）
+    function publishArbiterState() {
+      const topics = getTopics(currentRoom);
+      client.publish(topics.state, JSON.stringify(arbiterState), { retain: true });
+      updatePlayersUI(arbiterState.players);
+    }
+
+    // 按下「連線並進入房間」
+    connectBtn.addEventListener("click", () => {
+      currentRoom = roomInput.value.trim();
+      currentName = nameInput.value.trim();
+
+      if (!currentRoom) {
+        alert("請輸入房間代碼！");
+        return;
+      }
+      if (!currentName) {
+        currentName = selectedRole === "arbiter" ? "系統仲裁者" :
+                      selectedRole === "spectator" ? "觀戰者" : `玩家${selectedRole}`;
+      }
+
+      // 切換畫面
+      loginScreen.classList.add("hidden");
+      roomScreen.classList.remove("hidden");
+      logBox.innerHTML = "";
+      updatePlayersUI({ O: null, X: null });
+
+      const roleTextMap = {
+        arbiter: "仲裁者",
+        O: "玩家 O",
+        X: "玩家 X",
+        spectator: "觀戰者"
+      };
+      identityTitle.textContent = `房間：${currentRoom} ｜ 身分：${roleTextMap[selectedRole]}（${currentName}）`;
+      resetRoomBtn.classList.toggle("hidden", selectedRole !== "arbiter");
+
+      setStatus("正在連線到 MQTT Broker...", "info");
+      addLog("連線至 " + BROKER_URL);
+
+      const topics = getTopics(currentRoom);
+      client = mqtt.connect(BROKER_URL, { clientId: myClientId });
+
+      client.on("connect", () => {
+        addLog("已成功連上 MQTT Broker！");
+
+        if (selectedRole === "arbiter") {
+          setStatus("仲裁者已上線，正在等待玩家加入...", "ok");
+          arbiterState = { players: { O: null, X: null } };
+          client.subscribe(topics.join);
+          publishArbiterState();
+          addLog("已訂閱玩家加入通道，並發布初始房間狀態（retain）");
+        } else if (selectedRole === "spectator") {
+          setStatus("已進入觀戰模式（僅能觀看，無法操作）", "ok");
+          client.subscribe(topics.state);
+          addLog("已訂閱房間狀態，等待接收最新棋局與玩家資訊");
+        } else {
+          // 玩家 O 或 X
+          setStatus("已連上 Broker，正在向仲裁者申請角色...（若沒反應請確認已先開仲裁者分頁）", "info");
+          client.subscribe(topics.state);
+          client.subscribe(topics.noticePrefix + myClientId, () => {
+            const payload = { clientId: myClientId, name: currentName, role: selectedRole };
+            client.publish(topics.join, JSON.stringify(payload));
+            addLog(`已送出註冊申請：${currentName} 想選 ${selectedRole}`);
+          });
+        }
+      });
+
+      client.on("message", (topic, message) => {
+        let data;
+        try {
+          data = JSON.parse(message.toString());
+        } catch (e) {
+          return;
+        }
+
+        // 1. 仲裁者收到玩家加入申請
+        if (selectedRole === "arbiter" && topic === topics.join) {
+          const { clientId, name, role } = data;
+          if (role !== "O" && role !== "X") return;
+
+          if (!arbiterState.players[role]) {
+            arbiterState.players[role] = { clientId, name };
+            publishArbiterState();
+            client.publish(
+              topics.noticePrefix + clientId,
+              JSON.stringify({ ok: true, msg: `註冊成功！你現在是玩家 ${role}（${name}）。` })
+            );
+            addLog(`✅ 允許 ${name} 擔任玩家 ${role}`);
+          } else {
+            const owner = arbiterState.players[role].name;
+            client.publish(
+              topics.noticePrefix + clientId,
+              JSON.stringify({ ok: false, msg: `角色 ${role} 已被「${owner}」選走了，請返回改選另一個符號或觀戰！` })
+            );
+            addLog(`❌ 拒絕 ${name} 選 ${role}（已被 ${owner} 占用）`);
+          }
+        }
+
+        // 2. 玩家或觀戰者收到最新房間狀態
+        if (selectedRole !== "arbiter" && topic === topics.state) {
+          updatePlayersUI(data.players);
+          addLog(`同步房間名單：O=${data.players.O ? data.players.O.name : "空"} / X=${data.players.X ? data.players.X.name : "空"}`);
+        }
+
+        // 3. 玩家收到仲裁者的個人回覆
+        if (topic === topics.noticePrefix + myClientId) {
+          if (data.ok) {
+            setStatus(data.msg, "ok");
+            addLog("收到仲裁者通知：" + data.msg);
+          } else {
+            setStatus(data.msg, "err");
+            addLog("收到仲裁者拒絕：" + data.msg);
+          }
+        }
+      });
+
+      client.on("error", (err) => {
+        setStatus("MQTT 連線發生錯誤：" + err.message, "err");
+        addLog("錯誤：" + err.message);
+      });
+    });
+
+    // 仲裁者清空房間
+    resetRoomBtn.addEventListener("click", () => {
+      if (selectedRole === "arbiter" && client) {
+        arbiterState = { players: { O: null, X: null } };
+        publishArbiterState();
+        addLog("🔄 仲裁者已清空房間角色");
+      }
+    });
+
+    // 返回登入畫面
+    leaveBtn.addEventListener("click", () => {
+      if (client) {
+        client.end();
+        client = null;
+      }
+      roomScreen.classList.add("hidden");
+      loginScreen.classList.remove("hidden");
+    });
+  </script>
+</body>
+</html>
