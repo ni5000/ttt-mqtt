@@ -3,36 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MQTT 圈圈叉叉 - Step 2 登入與角色註冊</title>
-  <!-- 引入 MQTT.js，讓網頁可以直接連上 MQTT Broker -->
+  <title>MQTT 圈圈叉叉（即時對戰與觀戰）</title>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
     body {
       margin: 0;
-      padding: 24px;
-      background: #f4f6f9;
-      color: #222;
+      padding: 16px;
+      background: #f1f5f9;
+      color: #1e293b;
       display: flex;
       justify-content: center;
     }
     .card {
       width: 100%;
-      max-width: 460px;
+      max-width: 440px;
       background: #fff;
-      border-radius: 14px;
-      padding: 24px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
     }
-    h1 { margin: 0 0 6px; font-size: 22px; text-align: center; }
-    .subtitle { text-align: center; color: #666; font-size: 13px; margin-bottom: 20px; }
+    h1 { margin: 0 0 4px; font-size: 22px; text-align: center; }
+    .subtitle { text-align: center; color: #64748b; font-size: 13px; margin-bottom: 18px; }
     label { display: block; font-weight: bold; margin: 12px 0 6px; font-size: 14px; }
     input[type="text"] {
       width: 100%;
       padding: 10px 12px;
-      border: 1px solid #ccc;
+      border: 1px solid #cbd5e1;
       border-radius: 8px;
-      font-size: 15px;
+      font-size: 16px;
     }
     .role-grid {
       display: grid;
@@ -41,25 +40,25 @@
       margin-top: 6px;
     }
     .role-option {
-      border: 2px solid #ddd;
+      border: 2px solid #e2e8f0;
       border-radius: 10px;
-      padding: 12px 10px;
+      padding: 12px 8px;
       text-align: center;
       cursor: pointer;
       user-select: none;
       transition: 0.15s;
     }
-    .role-option:hover { border-color: #4a90e2; }
+    .role-option:hover { border-color: #60a5fa; }
     .role-option.selected {
       border-color: #2563eb;
       background: #eff6ff;
       color: #1d4ed8;
       font-weight: bold;
     }
-    .role-desc { font-size: 12px; color: #666; font-weight: normal; margin-top: 4px; }
+    .role-desc { font-size: 12px; color: #64748b; font-weight: normal; margin-top: 4px; }
     button {
       width: 100%;
-      margin-top: 18px;
+      margin-top: 14px;
       padding: 12px;
       border: none;
       border-radius: 10px;
@@ -70,61 +69,128 @@
       cursor: pointer;
     }
     button:hover { background: #1d4ed8; }
+    button.success { background: #059669; }
+    button.success:hover { background: #047857; }
     button.secondary { background: #64748b; margin-top: 10px; }
     button.secondary:hover { background: #475569; }
     button.danger { background: #dc2626; margin-top: 10px; }
     button.danger:hover { background: #b91c1c; }
 
-    .hidden { display: none; }
+    .hidden { display: none !important; }
+    .identity-bar {
+      font-size: 14px;
+      font-weight: bold;
+      color: #334155;
+      text-align: center;
+      background: #f8fafc;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
     .status-box {
       padding: 12px;
       border-radius: 10px;
       margin: 12px 0;
-      font-size: 14px;
-      line-height: 1.5;
+      font-size: 15px;
+      font-weight: bold;
+      text-align: center;
+      line-height: 1.4;
     }
     .status-info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
-    .status-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
-    .status-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .status-ok   { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status-warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+    .status-err  { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 
     .players-box {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin: 14px 0;
+      margin-bottom: 14px;
     }
     .player-slot {
       background: #f8fafc;
-      border: 1px solid #e2e8f0;
+      border: 2px solid #e2e8f0;
       border-radius: 10px;
-      padding: 12px;
+      padding: 10px;
       text-align: center;
+      transition: 0.2s;
     }
-    .symbol { font-size: 24px; font-weight: bold; }
+    .player-slot.active-turn {
+      border-color: #2563eb;
+      background: #eff6ff;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+    .symbol { font-size: 22px; font-weight: bold; }
     .symbol-o { color: #2563eb; }
     .symbol-x { color: #dc2626; }
+    .player-name { font-size: 14px; margin-top: 2px; word-break: break-all; }
+
+    /* 九宮格棋盤 */
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 10px auto;
+      max-width: 320px;
+    }
+    .cell {
+      aspect-ratio: 1 / 1;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 48px;
+      font-weight: bold;
+      user-select: none;
+      transition: 0.15s;
+    }
+    .cell.clickable {
+      cursor: pointer;
+      background: #ffffff;
+    }
+    .cell.clickable:hover {
+      background: #eff6ff;
+      border-color: #3b82f6;
+    }
+    .cell.disabled { cursor: not-allowed; }
+    .cell.cell-o { color: #2563eb; }
+    .cell.cell-x { color: #dc2626; }
+    .cell.win-cell {
+      background: #fef08a !important;
+      border-color: #eab308 !important;
+    }
+
+    details { margin-top: 14px; }
+    summary {
+      font-size: 13px;
+      color: #64748b;
+      cursor: pointer;
+      user-select: none;
+    }
     .log-box {
-      margin-top: 14px;
-      background: #111827;
-      color: #e5e7eb;
+      margin-top: 8px;
+      background: #0f172a;
+      color: #e2e8f0;
       border-radius: 10px;
-      padding: 12px;
+      padding: 10px;
       font-size: 12px;
-      height: 160px;
+      height: 140px;
       overflow-y: auto;
       font-family: Consolas, monospace;
-      line-height: 1.5;
+      line-height: 1.45;
     }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>圈圈叉叉（MQTT 版）</h1>
-    <div class="subtitle">Step 2：登入、連線與角色註冊測試</div>
+    <div class="subtitle">雙人即時對戰 ＋ 多人觀戰 ＋ 仲裁者同步</div>
 
     <!-- 畫面一：登入畫面 -->
     <div id="login-screen">
-      <label for="room-input">房間代碼（跟對手輸入一樣的即可）</label>
+      <label for="room-input">房間代碼（同房間的人輸入一樣的）</label>
       <input type="text" id="room-input" value="ttt-room-01" />
 
       <label for="name-input">你的名稱</label>
@@ -138,57 +204,86 @@
         </div>
         <div class="role-option" data-role="O">
           玩家 O
-          <div class="role-desc">選擇圈圈</div>
+          <div class="role-desc">圈圈（先手）</div>
         </div>
         <div class="role-option" data-role="X">
           玩家 X
-          <div class="role-desc">選擇叉叉</div>
+          <div class="role-desc">叉叉（後手）</div>
         </div>
         <div class="role-option" data-role="spectator">
           觀戰者
-          <div class="role-desc">純觀看，不操作</div>
+          <div class="role-desc">純觀看，無法落子</div>
         </div>
       </div>
 
       <button id="connect-btn">連線並進入房間</button>
     </div>
 
-    <!-- 畫面二：房間畫面 -->
+    <!-- 畫面二：對戰／觀戰畫面 -->
     <div id="room-screen" class="hidden">
-      <div id="identity-title" style="font-weight:bold; font-size:16px;"></div>
+      <div id="identity-bar" class="identity-bar"></div>
       <div id="status-box" class="status-box status-info">正在連線至 MQTT Broker...</div>
 
       <div class="players-box">
-        <div class="player-slot">
+        <div class="player-slot" id="card-o">
           <div class="symbol symbol-o">O</div>
-          <div id="slot-o">等待加入...</div>
+          <div class="player-name" id="slot-o">等待加入...</div>
         </div>
-        <div class="player-slot">
+        <div class="player-slot" id="card-x">
           <div class="symbol symbol-x">X</div>
-          <div id="slot-x">等待加入...</div>
+          <div class="player-name" id="slot-x">等待加入...</div>
         </div>
       </div>
 
-      <!-- 仲裁者專用按鈕 -->
-      <button id="reset-room-btn" class="danger hidden">清空房間角色（重新測試）</button>
+      <!-- 九宮格 -->
+      <div class="board" id="board"></div>
+
+      <!-- 操作按鈕 -->
+      <button id="restart-btn" class="success hidden">再玩一局</button>
+      <button id="reset-room-btn" class="danger hidden">清空房間（重置角色與棋局）</button>
       <button id="leave-btn" class="secondary">返回登入畫面</button>
 
-      <div class="log-box" id="log-box"></div>
+      <!-- MQTT 訊息紀錄（可展開查看同步過程） -->
+      <details>
+        <summary>查看 MQTT 連線與同步紀錄</summary>
+        <div class="log-box" id="log-box"></div>
+      </details>
     </div>
   </div>
 
   <script>
     const BROKER_URL = "wss://broker.emqx.io:8084/mqtt";
+    const WIN_LINES = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6]
+    ];
+
     let client = null;
     let selectedRole = "arbiter";
     let currentRoom = "";
     let currentName = "";
     let myClientId = "ttt_" + Math.random().toString(16).slice(2, 10);
 
-    // 仲裁者內部維護的房間狀態
-    let arbiterState = {
-      players: { O: null, X: null }
-    };
+    // 玩家註冊狀態旗標
+    let isRegistered = false;
+    let wasRegistered = false;
+    let rejectedMsg = "";
+    let latestState = null;
+
+    // 仲裁者維護的官方唯一棋局狀態
+    let arbiterState = createInitialState();
+
+    function createInitialState() {
+      return {
+        players: { O: null, X: null },
+        board: ["", "", "", "", "", "", "", "", ""],
+        turn: "O",
+        status: "waiting", // waiting | playing | ended
+        winner: null,      // null | "O" | "X" | "DRAW"
+        winLine: []
+      };
+    }
 
     const loginScreen = document.getElementById("login-screen");
     const roomScreen = document.getElementById("room-screen");
@@ -196,14 +291,29 @@
     const nameInput = document.getElementById("name-input");
     const connectBtn = document.getElementById("connect-btn");
     const leaveBtn = document.getElementById("leave-btn");
+    const restartBtn = document.getElementById("restart-btn");
     const resetRoomBtn = document.getElementById("reset-room-btn");
-    const identityTitle = document.getElementById("identity-title");
+    const identityBar = document.getElementById("identity-bar");
     const statusBox = document.getElementById("status-box");
     const slotO = document.getElementById("slot-o");
     const slotX = document.getElementById("slot-x");
+    const cardO = document.getElementById("card-o");
+    const cardX = document.getElementById("card-x");
+    const boardEl = document.getElementById("board");
     const logBox = document.getElementById("log-box");
 
-    // 身分選擇切換
+    // 建立九宮格 DOM
+    const cellEls = [];
+    for (let i = 0; i < 9; i++) {
+      const cell = document.createElement("div");
+      cell.className = "cell disabled";
+      cell.dataset.index = i;
+      cell.addEventListener("click", () => handleCellClick(i));
+      boardEl.appendChild(cell);
+      cellEls.push(cell);
+    }
+
+    // 登入身分切換
     document.querySelectorAll(".role-option").forEach((el) => {
       el.addEventListener("click", () => {
         document.querySelectorAll(".role-option").forEach((item) => item.classList.remove("selected"));
@@ -225,25 +335,138 @@
       statusBox.className = "status-box status-" + type;
     }
 
-    function updatePlayersUI(players) {
-      slotO.textContent = players.O ? players.O.name : "等待加入...";
-      slotX.textContent = players.X ? players.X.name : "等待加入...";
-    }
-
     function getTopics(room) {
       const prefix = `stust_ttt/${room}`;
       return {
         state: `${prefix}/state`,
         join: `${prefix}/join`,
+        move: `${prefix}/move`,
+        restart: `${prefix}/restart`,
         noticePrefix: `${prefix}/notice/`
       };
     }
 
-    // 仲裁者發布最新房間狀態（開啟 retain 讓後來加入的人也能馬上收到）
+    function checkGameResult(board) {
+      for (const line of WIN_LINES) {
+        const [a, b, c] = line;
+        if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+          return { winner: board[a], winLine: line };
+        }
+      }
+      if (board.every((cell) => cell !== "")) {
+        return { winner: "DRAW", winLine: [] };
+      }
+      return null;
+    }
+
+    // 仲裁者發布最新棋局（開啟 retain: true，讓中途觀戰者一登入就收到完整棋局）
     function publishArbiterState() {
       const topics = getTopics(currentRoom);
       client.publish(topics.state, JSON.stringify(arbiterState), { retain: true });
-      updatePlayersUI(arbiterState.players);
+      latestState = JSON.parse(JSON.stringify(arbiterState));
+      renderState(latestState);
+    }
+
+    // 根據官方狀態更新畫面（玩家、觀戰者、仲裁者共用）
+    function renderState(state) {
+      if (!state) return;
+
+      // 1. 玩家名單與回合亮框
+      slotO.textContent = state.players.O ? state.players.O.name : "等待加入...";
+      slotX.textContent = state.players.X ? state.players.X.name : "等待加入...";
+      cardO.classList.toggle("active-turn", state.status === "playing" && state.turn === "O");
+      cardX.classList.toggle("active-turn", state.status === "playing" && state.turn === "X");
+
+      // 2. 更新九宮格
+      const isPlayer = selectedRole === "O" || selectedRole === "X";
+      const myTurn = isPlayer && isRegistered && state.status === "playing" && state.turn === selectedRole;
+
+      for (let i = 0; i < 9; i++) {
+        const val = state.board[i];
+        const cell = cellEls[i];
+        cell.textContent = val;
+        cell.className = "cell";
+        if (val === "O") cell.classList.add("cell-o");
+        if (val === "X") cell.classList.add("cell-x");
+        if (state.winLine && state.winLine.includes(i)) {
+          cell.classList.add("win-cell");
+        }
+        if (myTurn && val === "") {
+          cell.classList.add("clickable");
+        } else {
+          cell.classList.add("disabled");
+        }
+      }
+
+      // 3. 更新狀態提示文字
+      if (isPlayer && rejectedMsg) {
+        setStatus(rejectedMsg, "err");
+        restartBtn.classList.add("hidden");
+        return;
+      }
+
+      if (isPlayer && !isRegistered) {
+        if (wasRegistered) {
+          setStatus("房間已被仲裁者清空，請返回登入畫面重新加入。", "warn");
+        } else {
+          setStatus("正在等待仲裁者確認角色...（請確定已開啟仲裁者畫面）", "info");
+        }
+        restartBtn.classList.add("hidden");
+        return;
+      }
+
+      if (state.status === "waiting") {
+        if (selectedRole === "arbiter") {
+          setStatus("仲裁者已上線，等待玩家 O 與玩家 X 就位...", "info");
+        } else if (selectedRole === "spectator") {
+          setStatus("觀戰中：等待雙方玩家就位...", "info");
+        } else {
+          setStatus(`你是玩家 ${selectedRole}，等待另一位對手加入...`, "info");
+        }
+      } else if (state.status === "playing") {
+        const turnName = state.players[state.turn] ? state.players[state.turn].name : state.turn;
+        if (myTurn) {
+          setStatus(`輪到你落子！（你是 ${selectedRole}）`, "ok");
+        } else if (isPlayer) {
+          setStatus(`等待對手 ${turnName}（${state.turn}）落子...`, "info");
+        } else if (selectedRole === "spectator") {
+          setStatus(`觀戰中：目前輪到 ${turnName}（${state.turn}）落子（無法操作）`, "info");
+        } else {
+          setStatus(`對戰進行中：目前輪到 ${turnName}（${state.turn}）落子`, "ok");
+        }
+      } else if (state.status === "ended") {
+        if (state.winner === "DRAW") {
+          setStatus("本局平手！", "warn");
+        } else {
+          const winnerName = state.players[state.winner] ? state.players[state.winner].name : state.winner;
+          if (selectedRole === state.winner) {
+            setStatus("🎉 恭喜！你贏了！", "ok");
+          } else if (isPlayer) {
+            setStatus(`你輸了！獲勝者是 ${winnerName}（${state.winner}）`, "err");
+          } else {
+            setStatus(`對局結束！獲勝者是 ${winnerName}（${state.winner}）`, "warn");
+          }
+        }
+      }
+
+      // 4. 勝負分出後顯示「再玩一局」按鈕（觀戰者看不到）
+      const canRestart = state.status === "ended" && (selectedRole === "arbiter" || (isPlayer && isRegistered));
+      restartBtn.classList.toggle("hidden", !canRestart);
+    }
+
+    // 玩家點擊棋盤格子
+    function handleCellClick(index) {
+      if (!client || !latestState) return;
+      if (selectedRole !== "O" && selectedRole !== "X") return;
+      if (!isRegistered) return;
+      if (latestState.status !== "playing") return;
+      if (latestState.turn !== selectedRole) return;
+      if (latestState.board[index] !== "") return;
+
+      const topics = getTopics(currentRoom);
+      const payload = { clientId: myClientId, role: selectedRole, index };
+      client.publish(topics.move, JSON.stringify(payload));
+      addLog(`送出落子請求：${selectedRole} 下在第 ${index + 1} 格`);
     }
 
     // 按下「連線並進入房間」
@@ -260,11 +483,14 @@
                       selectedRole === "spectator" ? "觀戰者" : `玩家${selectedRole}`;
       }
 
-      // 切換畫面
+      isRegistered = false;
+      wasRegistered = false;
+      rejectedMsg = "";
+      latestState = null;
+      logBox.innerHTML = "";
+
       loginScreen.classList.add("hidden");
       roomScreen.classList.remove("hidden");
-      logBox.innerHTML = "";
-      updatePlayersUI({ O: null, X: null });
 
       const roleTextMap = {
         arbiter: "仲裁者",
@@ -272,36 +498,34 @@
         X: "玩家 X",
         spectator: "觀戰者"
       };
-      identityTitle.textContent = `房間：${currentRoom} ｜ 身分：${roleTextMap[selectedRole]}（${currentName}）`;
+      identityBar.textContent = `房間：${currentRoom} ｜ ${roleTextMap[selectedRole]}（${currentName}）`;
       resetRoomBtn.classList.toggle("hidden", selectedRole !== "arbiter");
-
+      restartBtn.classList.add("hidden");
+      renderState(createInitialState());
       setStatus("正在連線到 MQTT Broker...", "info");
-      addLog("連線至 " + BROKER_URL);
 
       const topics = getTopics(currentRoom);
       client = mqtt.connect(BROKER_URL, { clientId: myClientId });
 
       client.on("connect", () => {
-        addLog("已成功連上 MQTT Broker！");
+        addLog("已連上 MQTT Broker");
 
         if (selectedRole === "arbiter") {
-          setStatus("仲裁者已上線，正在等待玩家加入...", "ok");
-          arbiterState = { players: { O: null, X: null } };
-          client.subscribe(topics.join);
-          publishArbiterState();
-          addLog("已訂閱玩家加入通道，並發布初始房間狀態（retain）");
+          arbiterState = createInitialState();
+          client.subscribe([topics.join, topics.move, topics.restart], () => {
+            publishArbiterState();
+            addLog("仲裁者就緒，已發布初始棋局（retain）");
+          });
         } else if (selectedRole === "spectator") {
-          setStatus("已進入觀戰模式（僅能觀看，無法操作）", "ok");
+          setStatus("已連上 Broker，正在讀取最新棋局...", "info");
           client.subscribe(topics.state);
-          addLog("已訂閱房間狀態，等待接收最新棋局與玩家資訊");
+          addLog("觀戰者訂閱棋局通道，自動接收 Broker 保留的最新棋局");
         } else {
-          // 玩家 O 或 X
-          setStatus("已連上 Broker，正在向仲裁者申請角色...（若沒反應請確認已先開仲裁者分頁）", "info");
-          client.subscribe(topics.state);
-          client.subscribe(topics.noticePrefix + myClientId, () => {
+          setStatus("已連上 Broker，向仲裁者註冊身分中...", "info");
+          client.subscribe([topics.state, topics.noticePrefix + myClientId], () => {
             const payload = { clientId: myClientId, name: currentName, role: selectedRole };
             client.publish(topics.join, JSON.stringify(payload));
-            addLog(`已送出註冊申請：${currentName} 想選 ${selectedRole}`);
+            addLog(`送出角色註冊申請：${currentName}（${selectedRole}）`);
           });
         }
       });
@@ -314,59 +538,143 @@
           return;
         }
 
-        // 1. 仲裁者收到玩家加入申請
-        if (selectedRole === "arbiter" && topic === topics.join) {
-          const { clientId, name, role } = data;
-          if (role !== "O" && role !== "X") return;
+        // === 仲裁者處理邏輯 ===
+        if (selectedRole === "arbiter") {
+          // 1. 處理玩家加入
+          if (topic === topics.join) {
+            const { clientId, name, role } = data;
+            if (role !== "O" && role !== "X") return;
 
-          if (!arbiterState.players[role]) {
-            arbiterState.players[role] = { clientId, name };
-            publishArbiterState();
-            client.publish(
-              topics.noticePrefix + clientId,
-              JSON.stringify({ ok: true, msg: `註冊成功！你現在是玩家 ${role}（${name}）。` })
-            );
-            addLog(`✅ 允許 ${name} 擔任玩家 ${role}`);
-          } else {
-            const owner = arbiterState.players[role].name;
-            client.publish(
-              topics.noticePrefix + clientId,
-              JSON.stringify({ ok: false, msg: `角色 ${role} 已被「${owner}」選走了，請返回改選另一個符號或觀戰！` })
-            );
-            addLog(`❌ 拒絕 ${name} 選 ${role}（已被 ${owner} 占用）`);
+            if (!arbiterState.players[role]) {
+              arbiterState.players[role] = { clientId, name };
+              if (arbiterState.players.O && arbiterState.players.X && arbiterState.status === "waiting") {
+                arbiterState.status = "playing";
+                arbiterState.turn = "O";
+                addLog("🎮 雙方玩家就位，遊戲開始！由 O 先手");
+              }
+              publishArbiterState();
+              client.publish(
+                topics.noticePrefix + clientId,
+                JSON.stringify({ ok: true, msg: `註冊成功，你是玩家 ${role}` })
+              );
+              addLog(`✅ 允許 ${name} 加入成為玩家 ${role}`);
+            } else {
+              const owner = arbiterState.players[role].name;
+              client.publish(
+                topics.noticePrefix + clientId,
+                JSON.stringify({ ok: false, msg: `角色 ${role} 已被「${owner}」選走，請返回改選另一方或觀戰！` })
+              );
+              addLog(`❌ 拒絕 ${name} 選 ${role}（已被 ${owner} 占用）`);
+            }
           }
+
+          // 2. 處理玩家落子
+          if (topic === topics.move) {
+            const { clientId, role, index } = data;
+            if (arbiterState.status !== "playing") return;
+            if (!arbiterState.players[role] || arbiterState.players[role].clientId !== clientId) return;
+            if (arbiterState.turn !== role) {
+              addLog(`⚠️ 忽略無效落子：目前不是 ${role} 的回合`);
+              return;
+            }
+            if (typeof index !== "number" || index < 0 || index > 8 || arbiterState.board[index] !== "") {
+              addLog(`⚠️ 忽略無效落子：第 ${index + 1} 格已有棋子`);
+              return;
+            }
+
+            arbiterState.board[index] = role;
+            addLog(`♟️ 確認落子：${role} 下在第 ${index + 1} 格`);
+
+            const result = checkGameResult(arbiterState.board);
+            if (result) {
+              arbiterState.status = "ended";
+              arbiterState.winner = result.winner;
+              arbiterState.winLine = result.winLine;
+              addLog(result.winner === "DRAW" ? "🏁 判定結果：平手" : `🏁 判定結果：${result.winner} 獲勝！`);
+            } else {
+              arbiterState.turn = role === "O" ? "X" : "O";
+            }
+            publishArbiterState();
+          }
+
+          // 3. 處理再玩一局請求
+          if (topic === topics.restart) {
+            if (arbiterState.players.O && arbiterState.players.X) {
+              arbiterState.board = ["", "", "", "", "", "", "", "", ""];
+              arbiterState.turn = "O";
+              arbiterState.status = "playing";
+              arbiterState.winner = null;
+              arbiterState.winLine = [];
+              addLog(`🔄 ${data.name || "玩家"} 發起新局，棋盤已重置`);
+              publishArbiterState();
+            }
+          }
+          return;
         }
 
-        // 2. 玩家或觀戰者收到最新房間狀態
-        if (selectedRole !== "arbiter" && topic === topics.state) {
-          updatePlayersUI(data.players);
-          addLog(`同步房間名單：O=${data.players.O ? data.players.O.name : "空"} / X=${data.players.X ? data.players.X.name : "空"}`);
+        // === 玩家與觀戰者處理邏輯 ===
+        if (topic === topics.state) {
+          latestState = data;
+          if (selectedRole === "O" || selectedRole === "X") {
+            const slot = data.players[selectedRole];
+            if (slot && slot.clientId === myClientId) {
+              isRegistered = true;
+              wasRegistered = true;
+              rejectedMsg = "";
+            } else if (wasRegistered) {
+              isRegistered = false;
+            }
+          }
+          renderState(latestState);
+          addLog(`同步棋局：狀態=${data.status}，回合=${data.turn}`);
         }
 
-        // 3. 玩家收到仲裁者的個人回覆
         if (topic === topics.noticePrefix + myClientId) {
           if (data.ok) {
-            setStatus(data.msg, "ok");
-            addLog("收到仲裁者通知：" + data.msg);
+            isRegistered = true;
+            wasRegistered = true;
+            rejectedMsg = "";
+            addLog("仲裁者確認：" + data.msg);
           } else {
-            setStatus(data.msg, "err");
-            addLog("收到仲裁者拒絕：" + data.msg);
+            isRegistered = false;
+            rejectedMsg = data.msg;
+            addLog("仲裁者拒絕：" + data.msg);
           }
+          renderState(latestState || createInitialState());
         }
       });
 
       client.on("error", (err) => {
-        setStatus("MQTT 連線發生錯誤：" + err.message, "err");
+        setStatus("MQTT 連線錯誤：" + err.message, "err");
         addLog("錯誤：" + err.message);
       });
+    });
+
+    // 再玩一局
+    restartBtn.addEventListener("click", () => {
+      if (!client) return;
+      if (selectedRole === "arbiter") {
+        if (arbiterState.players.O && arbiterState.players.X) {
+          arbiterState.board = ["", "", "", "", "", "", "", "", ""];
+          arbiterState.turn = "O";
+          arbiterState.status = "playing";
+          arbiterState.winner = null;
+          arbiterState.winLine = [];
+          addLog("🔄 仲裁者重開新局");
+          publishArbiterState();
+        }
+      } else {
+        const topics = getTopics(currentRoom);
+        client.publish(topics.restart, JSON.stringify({ clientId: myClientId, name: currentName }));
+      }
     });
 
     // 仲裁者清空房間
     resetRoomBtn.addEventListener("click", () => {
       if (selectedRole === "arbiter" && client) {
-        arbiterState = { players: { O: null, X: null } };
+        arbiterState = createInitialState();
         publishArbiterState();
-        addLog("🔄 仲裁者已清空房間角色");
+        addLog("🧹 仲裁者已清空房間角色與棋盤");
       }
     });
 
